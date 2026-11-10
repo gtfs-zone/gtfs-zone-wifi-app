@@ -15,6 +15,16 @@ object Config {
 
     const val NEARBY_STOPS_RADIUS_M = 600.0
 
+    /** Trip segments further than this from the rider are not candidates. */
+    const val CANDIDATE_RADIUS_M = 300.0
+    const val CANDIDATE_REFRESH_MS = 30_000L
+
+    /** Departures are offered from a stop within this distance. */
+    const val STOP_NEAR_M = 150.0
+
+    /** Departures are offered up to this far ahead. */
+    const val DEPARTURES_AHEAD_MS = 30 * 60_000L
+
     val userAgent = "gtfs-zone-wifi/${BuildConfig.VERSION_NAME} (+${BuildConfig.REPO_URL})"
     val probeUrl = BuildConfig.PROBE_URL
     val fetchUrl = "${BuildConfig.DATA_URL}/probe/100k.bin"

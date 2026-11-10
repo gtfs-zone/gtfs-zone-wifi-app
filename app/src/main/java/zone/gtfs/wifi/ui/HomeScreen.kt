@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,8 +28,7 @@ import zone.gtfs.wifi.data.SessionState
 fun HomeScreen(
     vm: HomeViewModel,
     onPermissions: () -> Unit,
-    onStartTrip: () -> Unit,
-    onStartStation: () -> Unit,
+    onStarted: (String) -> Unit,
     onOpen: (String) -> Unit,
 ) {
     val sessions by vm.sessions.collectAsState()
@@ -49,15 +47,13 @@ fun HomeScreen(
                 }
             }
             val recording = open.any { it.state == SessionState.RECORDING }
-            Button(onClick = onStartTrip, enabled = ready && !recording, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.start_trip))
+            Button(onClick = { vm.start(onStarted) }, enabled = ready && !recording, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.start))
             }
-            OutlinedButton(onClick = onStartStation, enabled = ready && !recording, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.at_station))
-            }
+            Text(stringResource(R.string.start_hint), style = MaterialTheme.typography.bodySmall)
             if (open.isNotEmpty()) Text(stringResource(R.string.open_sessions), style = MaterialTheme.typography.titleMedium)
             LazyColumn {
-                items(open, key = { it.id }) { s -> ListRow(s.title, stateLabel(s)) { onOpen(s.id) } }
+                items(open, key = { it.id }) { s -> ListRow(sessionTitle(s), stateLabel(s)) { onOpen(s.id) } }
             }
         }
     }
@@ -85,7 +81,7 @@ fun SettingsScreen(vm: HomeViewModel, onOpen: (String) -> Unit) {
         )
         LazyColumn(Modifier.weight(1f)) {
             items(done, key = { it.id }) { s ->
-                ListRow(s.title, stateLabel(s)) { onOpen(s.id) }
+                ListRow(sessionTitle(s), stateLabel(s)) { onOpen(s.id) }
                 TextButton(onClick = { vm.delete(s.id) }) { Text(stringResource(R.string.delete_session)) }
             }
         }

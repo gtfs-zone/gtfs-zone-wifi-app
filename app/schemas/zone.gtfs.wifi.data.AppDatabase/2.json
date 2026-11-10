@@ -1,0 +1,353 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "8b812530569c1fbe60b847dcf439a097",
+    "entities": [
+      {
+        "tableName": "sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `kind` TEXT, `state` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER, `title` TEXT NOT NULL, `tripJson` TEXT, `legJson` TEXT, `alightingStopId` TEXT, `carNumber` TEXT, `travelClass` TEXT, `stationJson` TEXT, `shape` TEXT, `shapePrecision` INTEGER, `reportsJson` TEXT, `checklistJson` TEXT, `payload` TEXT, `keptSamples` INTEGER, `keptNetTests` INTEGER, `sentAt` INTEGER, `lastError` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "startedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAt",
+            "columnName": "endedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tripJson",
+            "columnName": "tripJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "legJson",
+            "columnName": "legJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "alightingStopId",
+            "columnName": "alightingStopId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "carNumber",
+            "columnName": "carNumber",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "travelClass",
+            "columnName": "travelClass",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "stationJson",
+            "columnName": "stationJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "shape",
+            "columnName": "shape",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "shapePrecision",
+            "columnName": "shapePrecision",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "reportsJson",
+            "columnName": "reportsJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "checklistJson",
+            "columnName": "checklistJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "payload",
+            "columnName": "payload",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "keptSamples",
+            "columnName": "keptSamples",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "keptNetTests",
+            "columnName": "keptNetTests",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sentAt",
+            "columnName": "sentAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastError",
+            "columnName": "lastError",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "samples",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`rowId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sessionId` TEXT NOT NULL, `t` INTEGER NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, `acc` REAL NOT NULL, `speed` REAL, `wifiConnected` INTEGER NOT NULL, `wifiSsid` TEXT, `wifiBssid` TEXT, `wifiRssi` INTEGER, `wifiLinkMbps` INTEGER, `wifiFrequency` INTEGER, `cellTech` TEXT, `cellMcc` TEXT, `cellMnc` TEXT, `cellDbm` INTEGER, `cellLevel` INTEGER, FOREIGN KEY(`sessionId`) REFERENCES `sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "rowId",
+            "columnName": "rowId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "sessionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "t",
+            "columnName": "t",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lat",
+            "columnName": "lat",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lon",
+            "columnName": "lon",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "acc",
+            "columnName": "acc",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "speed",
+            "columnName": "speed",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "wifiConnected",
+            "columnName": "wifiConnected",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wifiSsid",
+            "columnName": "wifiSsid",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "wifiBssid",
+            "columnName": "wifiBssid",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "wifiRssi",
+            "columnName": "wifiRssi",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "wifiLinkMbps",
+            "columnName": "wifiLinkMbps",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "wifiFrequency",
+            "columnName": "wifiFrequency",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cellTech",
+            "columnName": "cellTech",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cellMcc",
+            "columnName": "cellMcc",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cellMnc",
+            "columnName": "cellMnc",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cellDbm",
+            "columnName": "cellDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cellLevel",
+            "columnName": "cellLevel",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "rowId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_samples_sessionId",
+            "unique": false,
+            "columnNames": [
+              "sessionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_samples_sessionId` ON `${TABLE_NAME}` (`sessionId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "sessions",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "sessionId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "net_tests",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`rowId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sessionId` TEXT NOT NULL, `t` INTEGER NOT NULL, `transport` TEXT NOT NULL, `reachable` INTEGER NOT NULL, `captivePortal` INTEGER, `latencyMs` REAL, `fetchBytes` INTEGER, `fetchMs` REAL, FOREIGN KEY(`sessionId`) REFERENCES `sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "rowId",
+            "columnName": "rowId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "sessionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "t",
+            "columnName": "t",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transport",
+            "columnName": "transport",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reachable",
+            "columnName": "reachable",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "captivePortal",
+            "columnName": "captivePortal",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "latencyMs",
+            "columnName": "latencyMs",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fetchBytes",
+            "columnName": "fetchBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fetchMs",
+            "columnName": "fetchMs",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "rowId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_net_tests_sessionId",
+            "unique": false,
+            "columnNames": [
+              "sessionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_net_tests_sessionId` ON `${TABLE_NAME}` (`sessionId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "sessions",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "sessionId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8b812530569c1fbe60b847dcf439a097')"
+    ]
+  }
+}

@@ -23,15 +23,35 @@
     <string name="turn_on_location">Turn on location</string>
     <string name="done">Done</string>
 
-    <string name="start_trip">Start trip</string>
+    <string name="start">Start</string>
+    <string name="start_hint">Recording starts at once. Then pick what you are on, or decide later.</string>
     <string name="at_station">At a station</string>
+    <string name="decide_later">Decide later</string>
+    <string name="what_are_you_on">What are you on?</string>
+    <string name="identify_live">Vehicles near you now, refreshed every 30 s.</string>
+    <string name="identify_from_trace">Vehicles that passed along your recorded trace.</string>
+    <string name="vehicles_near">Vehicles</string>
+    <string name="no_vehicles">No vehicles found here yet.</string>
+    <string name="departures">Departures</string>
+    <string name="departures_from">Departures from %1$s</string>
+    <string name="not_sure">Not sure</string>
+    <string name="unidentified">Unidentified trip</string>
+    <string name="which_vehicle">Which vehicle were you on?</string>
+    <string name="which_vehicle_hint">Pick it any time while recording.</string>
+    <string name="which_vehicle_trace">Candidates come from the recorded trace. Submit needs an answer.</string>
+    <string name="pick_vehicle">Pick a vehicle</string>
+    <string name="getting_off">Getting off at: %1$s</string>
+    <string name="change_alighting">Change stop</string>
+    <string name="change_vehicle">Change vehicle or station</string>
+    <string name="not_on_line">No recorded sample lies on this vehicle\'s route, so nothing was queued. Pick another vehicle.</string>
+    <string name="not_identified">Pick a vehicle or station first.</string>
     <string name="open_sessions">Open sessions</string>
     <string name="sessions">Sessions</string>
     <string name="retry">Retry</string>
     <string name="no_stops">No stops found nearby.</string>
     <string name="no_departures">No upcoming departures.</string>
     <string name="track">track %1$s</string>
-    <string name="pick_alighting">Where do you get off?</string>
+    <string name="pick_alighting">Where are you getting off?</string>
     <string name="car_number">Car number (optional)</string>
     <string name="travel_class">Class (optional)</string>
 

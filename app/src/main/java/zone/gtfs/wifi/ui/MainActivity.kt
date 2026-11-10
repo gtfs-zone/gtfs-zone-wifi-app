@@ -21,15 +21,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
-import androidx.navigation.navigation
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import android.app.Application
 import zone.gtfs.wifi.R
 
 class MainActivity : ComponentActivity() {
@@ -47,18 +46,23 @@ class MainActivity : ComponentActivity() {
 private object Routes {
     const val HOME = "home"
     const val PERMISSIONS = "permissions"
-    const val TRIP = "trip"
-    const val TRIP_STEP = "trip/{step}"
-    const val STATION = "station"
+    const val IDENTIFY = "identify/{id}"
+    const val ALIGHT = "alight/{id}"
+    const val STATION = "station/{id}"
     const val SESSION = "session/{id}"
     const val SETTINGS = "settings"
     fun session(id: String) = "session/$id"
-    fun trip(step: TripStep) = "trip/${step.name}"
+    fun identify(id: String) = "identify/$id"
+    fun alight(id: String) = "alight/$id"
+    fun station(id: String) = "station/$id"
 }
 
+private val NavBackStackEntry.sessionId get() = arguments?.getString("id")
+
+/** A view model for one session, created with its id. */
 @Composable
-private fun NavHostController.tripEntry(current: NavBackStackEntry): NavBackStackEntry =
-    remember(current) { getBackStackEntry(Routes.TRIP) }
+private inline fun <reified VM : ViewModel> sessionViewModel(id: String, crossinline create: (Application, String) -> VM): VM =
+    viewModel(key = VM::class.java.name + id) { create(get(ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY)!!, id) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,42 +89,39 @@ private fun App() {
                     HomeScreen(
                         viewModel(),
                         onPermissions = { nav.navigate(Routes.PERMISSIONS) },
-                        onStartTrip = { nav.navigate(Routes.trip(TripStep.STOP)) },
-                        onStartStation = { nav.navigate(Routes.STATION) },
+                        onStarted = { id ->
+                            nav.navigate(Routes.session(id))
+                            nav.navigate(Routes.identify(id))
+                        },
                         onOpen = { nav.navigate(Routes.session(it)) },
                     )
                 }
                 composable(Routes.PERMISSIONS) { PermissionsScreen { nav.popBackStack() } }
-                // The trip steps share view models scoped to this graph.
-                navigation(startDestination = Routes.TRIP_STEP, route = Routes.TRIP) {
-                    composable(
-                        Routes.TRIP_STEP,
-                        arguments = listOf(navArgument("step") { defaultValue = TripStep.STOP.name }),
-                    ) { e ->
-                        val parent = nav.tripEntry(e)
-                        val step = TripStep.valueOf(e.arguments?.getString("step") ?: TripStep.STOP.name)
-                        TripPickScreen(
-                            viewModel(parent),
-                            viewModel(parent),
-                            step,
-                            onNext = { nav.navigate(Routes.trip(it)) },
-                            onStarted = { id ->
-                                nav.navigate(Routes.session(id)) { popUpTo(Routes.HOME) }
-                            },
-                        )
-                    }
+                composable(Routes.IDENTIFY) { e ->
+                    val id = e.sessionId ?: return@composable
+                    IdentifyScreen(
+                        sessionViewModel(id, ::IdentifyViewModel),
+                        onPicked = { nav.navigate(Routes.alight(id)) { popUpTo(Routes.SESSION) } },
+                        onStation = { nav.navigate(Routes.station(id)) { popUpTo(Routes.SESSION) } },
+                        onLater = { nav.popBackStack(Routes.SESSION, false) },
+                    )
                 }
-                composable(Routes.STATION) {
-                    val vm: StopsViewModel = viewModel()
-                    NearbyStops(vm) { stop ->
-                        vm.startStation(stop) { id -> nav.navigate(Routes.session(id)) { popUpTo(Routes.HOME) } }
-                    }
+                composable(Routes.ALIGHT) { e ->
+                    val id = e.sessionId ?: return@composable
+                    AlightScreen(sessionViewModel(id, ::AlightViewModel)) { nav.popBackStack(Routes.SESSION, false) }
+                }
+                composable(Routes.STATION) { e ->
+                    val id = e.sessionId ?: return@composable
+                    val vm = sessionViewModel(id, ::StopsViewModel)
+                    NearbyStops(vm) { stop -> vm.pick(stop) { nav.popBackStack(Routes.SESSION, false) } }
                 }
                 composable(Routes.SESSION) { e ->
-                    val id = e.arguments?.getString("id") ?: return@composable
+                    val id = e.sessionId ?: return@composable
                     val home: HomeViewModel = viewModel()
                     SessionScreen(
-                        viewModel(key = id) { SessionViewModel(get(androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY)!!, id) },
+                        sessionViewModel(id, ::SessionViewModel),
+                        onIdentify = { nav.navigate(Routes.identify(id)) },
+                        onAlight = { nav.navigate(Routes.alight(id)) },
                         onSubmitted = { nav.popBackStack(Routes.HOME, false) },
                         onDelete = {
                             home.delete(id)

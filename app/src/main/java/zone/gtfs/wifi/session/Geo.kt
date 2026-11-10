@@ -1,7 +1,9 @@
 package zone.gtfs.wifi.session
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
@@ -82,7 +84,7 @@ fun nearestOnLine(line: List<LatLon>, p: LatLon): Pair<LinePos, Double> {
     return best
 }
 
-private fun interpolate(line: List<LatLon>, pos: LinePos): LatLon {
+fun interpolate(line: List<LatLon>, pos: LinePos): LatLon {
     if (pos.segment >= line.size - 1) return line.last()
     val a = line[pos.segment]
     val b = line[pos.segment + 1]
@@ -96,4 +98,47 @@ fun subLine(line: List<LatLon>, from: LinePos, to: LinePos): List<LatLon> {
     for (i in a.segment + 1..b.segment) out += line[i]
     out += interpolate(line, b)
     return out
+}
+
+/** Initial bearing from [a] to [b], in degrees clockwise from north (0 to 360). */
+fun bearingDeg(a: LatLon, b: LatLon): Double {
+    val dLon = rad(b.lon - a.lon)
+    val y = sin(dLon) * cos(rad(b.lat))
+    val x = cos(rad(a.lat)) * sin(rad(b.lat)) - sin(rad(a.lat)) * cos(rad(b.lat)) * cos(dLon)
+    return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
+}
+
+/** The smaller angle between two bearings, 0 to 180 degrees. */
+fun angleBetween(a: Double, b: Double): Double {
+    val d = abs(a - b) % 360.0
+    return if (d > 180.0) 360.0 - d else d
+}
+
+/** Distance in metres from the start of `line` to `pos`. */
+fun distanceAlong(line: List<LatLon>, pos: LinePos): Double {
+    if (line.size < 2) return 0.0
+    var m = 0.0
+    val last = minOf(pos.segment, line.size - 2)
+    for (i in 0 until last) m += haversineM(line[i], line[i + 1])
+    return m + haversineM(line[last], line[last + 1]) * if (pos.segment > last) 1.0 else pos.fraction
+}
+
+/** The point at [fraction] (0 to 1) of the length of `line`. */
+fun pointAlong(line: List<LatLon>, fraction: Double): LatLon {
+    if (line.size < 2) return line.first()
+    val lengths = (0 until line.size - 1).map { haversineM(line[it], line[it + 1]) }
+    var left = lengths.sum() * fraction.coerceIn(0.0, 1.0)
+    for ((i, len) in lengths.withIndex()) {
+        if (left <= len) return interpolate(line, LinePos(i, if (len == 0.0) 0.0 else left / len))
+        left -= len
+    }
+    return line.last()
+}
+
+/** Bearing of `line` at `pos`: the direction of the segment it lies on. */
+fun bearingAt(line: List<LatLon>, pos: LinePos): Double? {
+    if (line.size < 2) return null
+    val i = pos.segment.coerceIn(0, line.size - 2)
+    if (line[i] == line[i + 1]) return null
+    return bearingDeg(line[i], line[i + 1])
 }

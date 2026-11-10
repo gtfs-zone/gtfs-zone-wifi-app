@@ -81,6 +81,7 @@ kotlin {
 
 ksp {
     arg("room.generateKotlin", "true")
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -107,4 +108,5 @@ dependencies {
     testImplementation(libs.coroutines.test)
     testImplementation(libs.json.schema.validator)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.sqlite.jdbc)
 }

@@ -12,6 +12,7 @@ import zone.gtfs.wifi.session.LatLon
 import zone.gtfs.wifi.transitous.MapStop
 import zone.gtfs.wifi.transitous.StopTimesResponse
 import zone.gtfs.wifi.transitous.TripResponse
+import zone.gtfs.wifi.transitous.TripSegment
 
 object Fixtures {
     private val json = Json { ignoreUnknownKeys = true }
@@ -24,6 +25,9 @@ object Fixtures {
     val stopTimes by lazy { json.decodeFromString<StopTimesResponse>(text("transitous/stoptimes.json")).stopTimes }
     val leg by lazy { json.decodeFromString<TripResponse>(text("transitous/trip.json")).legs.single() }
 
+    /** `/api/v6/map/trips` around Berlin Alexanderplatz, recorded 2026-11-09 13:54 UTC. */
+    val segments by lazy { json.decodeFromString<List<TripSegment>>(text("transitous/map-trips.json")) }
+
     private val schema by lazy {
         SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
             .getSchema(text("schemas/session.v1.json"), InputFormat.JSON)
@@ -33,7 +37,7 @@ object Fixtures {
     fun schemaErrors(session: String): List<String> =
         schema.validate(session, InputFormat.JSON).map { it.toString() }
 
-    fun session(kind: String, startedAt: Long = 1_762_000_000_000L) = SessionEntity(
+    fun session(kind: String?, startedAt: Long = 1_762_000_000_000L) = SessionEntity(
         id = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
         kind = kind,
         state = SessionState.ENDED,
@@ -41,6 +45,10 @@ object Fixtures {
         endedAt = startedAt + 3_600_000,
         title = "test",
         tripJson = null,
+        legJson = null,
+        alightingStopId = null,
+        carNumber = null,
+        travelClass = null,
         stationJson = null,
         shape = null,
         shapePrecision = null,

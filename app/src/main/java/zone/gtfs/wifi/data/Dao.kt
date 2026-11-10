@@ -42,6 +42,9 @@ interface SessionDao {
     @Query("SELECT * FROM net_tests WHERE sessionId = :id ORDER BY t")
     suspend fun netTests(id: String): List<NetTestEntity>
 
+    @Query("SELECT * FROM samples WHERE sessionId = :id ORDER BY t DESC LIMIT :limit")
+    suspend fun recentSamples(id: String, limit: Int): List<SampleEntity>
+
     @Query("SELECT COUNT(*) FROM samples WHERE sessionId = :id")
     fun observeSampleCount(id: String): Flow<Int>
 

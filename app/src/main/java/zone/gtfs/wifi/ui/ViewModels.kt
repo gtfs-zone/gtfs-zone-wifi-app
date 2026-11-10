@@ -3,7 +3,11 @@ package zone.gtfs.wifi.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,13 +24,18 @@ import zone.gtfs.wifi.record.RecordingService
 import zone.gtfs.wifi.session.Reports
 import zone.gtfs.wifi.session.StationChecklist
 import zone.gtfs.wifi.session.sessionJson
-import zone.gtfs.wifi.transitous.Leg
+import zone.gtfs.wifi.data.SubmitResult
+import zone.gtfs.wifi.session.LatLon
+import zone.gtfs.wifi.transitous.Candidate
 import zone.gtfs.wifi.transitous.MapStop
 import zone.gtfs.wifi.transitous.StopPlace
 import zone.gtfs.wifi.transitous.StopTime
-import zone.gtfs.wifi.transitous.alightingOptions
-import zone.gtfs.wifi.transitous.buildTrip
+import zone.gtfs.wifi.transitous.mergeRankings
+import zone.gtfs.wifi.transitous.rankCandidates
+import zone.gtfs.wifi.transitous.recentHeading
+import zone.gtfs.wifi.transitous.stopsAhead
 import zone.gtfs.wifi.transitous.toPlace
+import zone.gtfs.wifi.transitous.traceProbes
 import zone.gtfs.wifi.upload.Uploads
 
 private val Application.wifi get() = this as WifiApp
@@ -36,6 +45,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         app.wifi.sessions.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun uploadNow() = Uploads.now(getApplication())
+
+    /** Starts recording at once; the vehicle is asked for afterwards. */
+    fun start(onStarted: (String) -> Unit) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val s = app.wifi.sessions.startUnidentified()
+            RecordingService.start(app, s.id)
+            onStarted(s.id)
+        }
+    }
 
     fun delete(id: String) {
         val app = getApplication<Application>()
@@ -52,7 +71,18 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 /** Loading state of one step. */
 data class Loadable<T>(val loading: Boolean = false, val value: T? = null, val error: String? = null)
 
-class StopsViewModel(app: Application) : AndroidViewModel(app) {
+private fun Exception.text() = message ?: javaClass.simpleName
+
+/** Where the rider is for session [id]: its latest sample, else a fresh fix. */
+private suspend fun whereNow(app: Application, id: String): Pair<LatLon, Instant>? {
+    app.wifi.sessions.recentSamples(id, 1).lastOrNull()
+        ?.takeIf { System.currentTimeMillis() - it.t <= Config.CANDIDATE_REFRESH_MS * 2 }
+        ?.let { return LatLon(it.lat, it.lon) to Instant.ofEpochMilli(it.t) }
+    return currentLocation(app)?.let { it to Instant.now() }
+}
+
+/** Stops near session [id]'s position, for picking a station. */
+class StopsViewModel(app: Application, private val id: String) : AndroidViewModel(app) {
     private val _stops = MutableStateFlow(Loadable<List<MapStop>>())
     val stops = _stops.asStateFlow()
 
@@ -61,76 +91,168 @@ class StopsViewModel(app: Application) : AndroidViewModel(app) {
         _stops.value = Loadable(loading = true)
         viewModelScope.launch {
             _stops.value = try {
-                val at = currentLocation(app) ?: error("No location fix yet")
+                val at = app.wifi.sessions.recentSamples(id, 1).lastOrNull()?.let { LatLon(it.lat, it.lon) }
+                    ?: currentLocation(app)
+                    ?: error("No location fix yet")
                 Loadable(value = app.wifi.transitous.nearbyStops(at, Config.NEARBY_STOPS_RADIUS_M))
             } catch (e: Exception) {
-                Loadable(error = e.message ?: e.javaClass.simpleName)
+                Loadable(error = e.text())
             }
         }
     }
 
-    /** Starts a station session at [stop]; returns its id through [onStarted]. */
-    fun startStation(stop: MapStop, onStarted: (String) -> Unit) {
+    /** Makes the session a station session at [stop]. */
+    fun pick(stop: MapStop, onDone: () -> Unit) {
         val app = getApplication<Application>()
         viewModelScope.launch {
-            val s = app.wifi.sessions.startStation(stop.toPlace())
-            RecordingService.start(app, s.id)
-            onStarted(s.id)
+            app.wifi.sessions.setStation(id, stop.toPlace())
+            onDone()
         }
     }
 }
 
-class TripPickViewModel(app: Application) : AndroidViewModel(app) {
-    private val _departures = MutableStateFlow(Loadable<List<StopTime>>())
+/** "What are you on?" for session [id]. */
+class IdentifyViewModel(app: Application, private val id: String) : AndroidViewModel(app) {
+    private val _candidates = MutableStateFlow(Loadable<List<Candidate>>(loading = true))
+    val candidates = _candidates.asStateFlow()
+
+    /** Departures in the next 30 min from a stop within 150 m, with the stop's name. */
+    private val _departures = MutableStateFlow(Loadable<Pair<String, List<StopTime>>?>())
     val departures = _departures.asStateFlow()
 
-    private val _leg = MutableStateFlow(Loadable<Leg>())
-    val leg = _leg.asStateFlow()
+    private val _picking = MutableStateFlow(Loadable<Unit>())
+    val picking = _picking.asStateFlow()
 
-    var stop: MapStop? = null
-        private set
-    var departure: StopTime? = null
-        private set
+    /** True once the session has ended: candidates come from the whole trace. */
+    private val _ended = MutableStateFlow(false)
+    val ended = _ended.asStateFlow()
 
-    fun pickStop(s: MapStop) {
-        stop = s
-        _departures.value = Loadable(loading = true)
-        viewModelScope.launch {
-            _departures.value = try {
-                Loadable(value = getApplication<Application>().wifi.transitous.departures(s.stopId))
-            } catch (e: Exception) {
-                Loadable(error = e.message ?: e.javaClass.simpleName)
+    private var loop: Job? = null
+    private var departuresStop: String? = null
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        loop?.cancel()
+        loop = viewModelScope.launch {
+            val app = getApplication<Application>()
+            val s = app.wifi.sessions.get(id) ?: return@launch
+            if (s.state != SessionState.RECORDING) {
+                _ended.value = true
+                fromTrace(app)
+                return@launch
+            }
+            while (isActive) {
+                live(app)
+                delay(Config.CANDIDATE_REFRESH_MS)
+                if (app.wifi.sessions.get(id)?.state != SessionState.RECORDING) {
+                    _ended.value = true
+                    fromTrace(app)
+                    return@launch
+                }
             }
         }
     }
 
-    fun pickDeparture(d: StopTime) {
-        departure = d
-        _leg.value = Loadable(loading = true)
-        viewModelScope.launch {
-            _leg.value = try {
-                Loadable(value = getApplication<Application>().wifi.transitous.trip(d.tripId))
-            } catch (e: Exception) {
-                Loadable(error = e.message ?: e.javaClass.simpleName)
-            }
+    private suspend fun live(app: Application) {
+        val transitous = app.wifi.transitous
+        try {
+            val (at, time) = whereNow(app, id) ?: error("No location fix yet")
+            val heading = recentHeading(app.wifi.sessions.recentSamples(id, 12))
+            _candidates.value = Loadable(value = rankCandidates(transitous.tripsNear(at, time), at, heading, time))
+            departuresNear(app, at)
+        } catch (e: Exception) {
+            if (_candidates.value.value == null) _candidates.value = Loadable(error = e.text())
         }
     }
 
-    fun alightingOptions(): List<StopPlace> {
-        val l = _leg.value.value ?: return emptyList()
-        val d = departure ?: return emptyList()
-        return alightingOptions(l, d)
+    private suspend fun departuresNear(app: Application, at: LatLon) {
+        val transitous = app.wifi.transitous
+        try {
+            val stop = transitous.nearbyStops(at, Config.STOP_NEAR_M).firstOrNull()
+            if (stop == null) {
+                departuresStop = null
+                _departures.value = Loadable(value = null)
+                return
+            }
+            if (stop.stopId == departuresStop && _departures.value.value != null) return
+            val until = System.currentTimeMillis() + Config.DEPARTURES_AHEAD_MS
+            val list = transitous.departures(stop.stopId).filter { d ->
+                val t = d.place.departure ?: d.place.scheduledDeparture
+                t == null || runCatching { Instant.parse(t).toEpochMilli() <= until }.getOrDefault(true)
+            }
+            departuresStop = stop.stopId
+            _departures.value = Loadable(value = stop.name to list)
+        } catch (e: Exception) {
+            _departures.value = Loadable(error = e.text())
+        }
     }
 
-    fun start(alighting: StopPlace, carNumber: String, travelClass: String, onStarted: (String) -> Unit) {
+    private suspend fun fromTrace(app: Application) {
+        _departures.value = Loadable()
+        _candidates.value = Loadable(loading = true)
+        _candidates.value = try {
+            val probes = traceProbes(app.wifi.sessions.samples(id))
+            if (probes.isEmpty()) error("No samples recorded")
+            val rankings = probes.map { p ->
+                rankCandidates(app.wifi.transitous.tripsNear(p.at, p.time), p.at, p.heading, p.time)
+            }
+            Loadable(value = mergeRankings(rankings))
+        } catch (e: Exception) {
+            Loadable(error = e.text())
+        }
+    }
+
+    /** Fetches the trip and stores it as the session's vehicle. */
+    fun pick(tripId: String, onDone: () -> Unit) {
         val app = getApplication<Application>()
-        val d = departure ?: return
-        val l = _leg.value.value ?: return
+        _picking.value = Loadable(loading = true)
         viewModelScope.launch {
-            val trip = buildTrip(d, alighting, carNumber, travelClass)
-            val s = app.wifi.sessions.startTrip(trip, l.legGeometry)
-            RecordingService.start(app, s.id)
-            onStarted(s.id)
+            _picking.value = try {
+                app.wifi.sessions.setVehicle(id, app.wifi.transitous.trip(tripId))
+                onDone()
+                Loadable()
+            } catch (e: Exception) {
+                Loadable(error = e.text())
+            }
+        }
+    }
+}
+
+/** "Where are you getting off?" for session [id]. */
+class AlightViewModel(app: Application, private val id: String) : AndroidViewModel(app) {
+    private val _stops = MutableStateFlow(Loadable<List<StopPlace>>(loading = true))
+    val stops = _stops.asStateFlow()
+    private val _title = MutableStateFlow("")
+    val title = _title.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val repo = getApplication<Application>().wifi.sessions
+            val s = repo.get(id)
+            val leg = s?.let(repo::leg)
+            if (s == null || leg == null) {
+                _stops.value = Loadable(error = "No vehicle picked")
+                return@launch
+            }
+            _title.value = s.title
+            // While recording, stops ahead of the rider; after, those after the first sample.
+            val sample = if (s.state == SessionState.RECORDING) {
+                repo.recentSamples(id, 1).lastOrNull()
+            } else {
+                repo.samples(id).firstOrNull()
+            }
+            _stops.value = Loadable(value = stopsAhead(leg, sample?.let { LatLon(it.lat, it.lon) }))
+        }
+    }
+
+    fun pick(stopId: String?, onDone: () -> Unit) {
+        val app = getApplication<Application>()
+        app.wifi.scope.launch {
+            app.wifi.sessions.setAlighting(id, stopId)
+            launch(Dispatchers.Main) { onDone() }
         }
     }
 }
@@ -178,17 +300,39 @@ class SessionViewModel(app: Application, val id: String) : AndroidViewModel(app)
         }
     }
 
+    /** The last submit's result when it did not queue. */
+    private val _submitError = MutableStateFlow<SubmitResult?>(null)
+    val submitError = _submitError.asStateFlow()
+
+    fun setDetails(carNumber: String, travelClass: String) {
+        val app = getApplication<Application>()
+        val car = carNumber.trim().takeIf { it.isNotEmpty() }
+        val cls = travelClass.trim().takeIf { it.isNotEmpty() }
+        app.wifi.scope.launch { repo.setDetails(id, car, cls) }
+    }
+
     fun submit(onDone: () -> Unit) {
         val app = getApplication<Application>()
         app.wifi.scope.launch {
-            if (repo.get(id)?.kind == "trip") {
-                repo.setReports(id, _reports.value)
-            } else {
-                repo.setChecklist(id, _checklist.value)
+            when (repo.get(id)?.kind) {
+                "trip" -> repo.setReports(id, _reports.value)
+                "station" -> repo.setChecklist(id, _checklist.value)
             }
-            repo.submit(id)
-            Uploads.schedule(app)
-            launch(Dispatchers.Main) { onDone() }
+            val result = repo.submit(id)
+            if (result == SubmitResult.QUEUED) {
+                Uploads.schedule(app)
+                launch(Dispatchers.Main) { onDone() }
+            } else {
+                _submitError.value = result
+            }
         }
+    }
+
+    /** Name of the rider's alighting pick, from the stored leg. */
+    fun alightingName(s: SessionEntity): String? =
+        s.alightingStopId?.let { stop -> repo.leg(s)?.stops?.firstOrNull { it.stopId == stop }?.name }
+
+    fun clearSubmitError() {
+        _submitError.value = null
     }
 }

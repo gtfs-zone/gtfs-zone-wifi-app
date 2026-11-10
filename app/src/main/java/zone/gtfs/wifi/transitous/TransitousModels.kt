@@ -68,9 +68,43 @@ data class Leg(
     val intermediateStops: List<StopPlace> = emptyList(),
     val legGeometry: LegGeometry? = null,
     val tripId: String? = null,
+    val routeId: String? = null,
+    val agencyId: String? = null,
+    val agencyName: String? = null,
+    val headsign: String? = null,
+    val mode: String? = null,
+    val routeType: Int? = null,
+    val routeShortName: String? = null,
+    val routeLongName: String? = null,
+    val displayName: String? = null,
+    val tripShortName: String? = null,
+    val source: String? = null,
 ) {
     val stops: List<StopPlace> get() = listOf(from) + intermediateStops + listOf(to)
+
+    val routeName: String
+        get() = listOf(displayName, routeShortName, routeLongName, tripShortName)
+            .firstOrNull { !it.isNullOrBlank() } ?: routeId.orEmpty()
 }
 
 @Serializable
 data class TripResponse(val legs: List<Leg> = emptyList())
+
+/** A trip served by a [TripSegment]. */
+@Serializable
+data class TripInfo(val tripId: String, val displayName: String? = null)
+
+/** A stop-to-stop piece of one or more trips, from `/api/v6/map/trips`. */
+@Serializable
+data class TripSegment(
+    val trips: List<TripInfo> = emptyList(),
+    val mode: String? = null,
+    val from: StopPlace,
+    val to: StopPlace,
+    val departure: String,
+    val arrival: String,
+    val scheduledDeparture: String? = null,
+    val scheduledArrival: String? = null,
+    val realTime: Boolean = false,
+    val polyline: String,
+)

@@ -6,6 +6,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import zone.gtfs.wifi.session.LatLon
+import zone.gtfs.wifi.session.LinePos
+import zone.gtfs.wifi.session.distanceAlong
+import zone.gtfs.wifi.session.pointAlong
 import zone.gtfs.wifi.session.Place
 import zone.gtfs.wifi.session.Reports
 import zone.gtfs.wifi.session.SessionV1
@@ -16,15 +19,14 @@ import zone.gtfs.wifi.session.haversineM
 import zone.gtfs.wifi.session.nearestOnLine
 import zone.gtfs.wifi.session.sessionJson
 import zone.gtfs.wifi.session.subLine
-import zone.gtfs.wifi.transitous.alightingOptions
+import zone.gtfs.wifi.transitous.bracketStops
 import zone.gtfs.wifi.transitous.buildTrip
+import zone.gtfs.wifi.transitous.legLine
 import zone.gtfs.wifi.transitous.toPlace
 
 class SessionBuilderTest {
     private val t0 = 1_762_600_000_000L
-    private val departure = Fixtures.stopTimes.first()
-    private val alighting = alightingOptions(Fixtures.leg, departure)[4]
-    private val trip: Trip = buildTrip(departure, alighting, "3", "2")
+    private val trip: Trip = buildTrip(Fixtures.leg, Fixtures.leg.stops[5], Fixtures.leg.stops[10], "3", "2")
     private val geometry = Fixtures.leg.legGeometry!!
     private val line = decodePolyline(geometry.points, geometry.precision)
     private val boardingAt = LatLon(trip.boarding.lat, trip.boarding.lon)
@@ -91,6 +93,28 @@ class SessionBuilderTest {
         val partial = ride().filter { haversineM(LatLon(it.lat, it.lon), alightingAt) > 2_000 }.take(5)
         assertEquals(0, buildSession(noShape, partial, emptyList(), "0.1.0").samples.size)
         assertTrue(buildSession(noShape, ride(), emptyList(), "0.1.0").samples.isNotEmpty())
+    }
+
+    @Test
+    fun midSegmentSessionMatchesTheSchema() {
+        val leg = Fixtures.leg
+        val legLine = legLine(leg)
+        val length = distanceAlong(legLine, LinePos(legLine.size - 1, 0.0))
+        // From 30 % to 45 % of the trip, starting and ending between stops.
+        val samples = (0..60).map { i ->
+            Fixtures.sample(t0 + i * 10_000L, pointAlong(legLine, 0.30 + 0.15 * i / 60), wifi = i % 2 == 0)
+        }
+        val b = bracketStops(leg, samples)!!
+        val midTrip = buildTrip(leg, b.boarding, b.alighting, null, null)
+        val session = Fixtures.session("trip", t0).copy(
+            tripJson = sessionJson.encodeToString(Trip.serializer(), midTrip),
+            shape = geometry.points,
+            shapePrecision = geometry.precision,
+        )
+        val built = buildSession(session, samples, samples.map { Fixtures.netTest(it.t) }, "0.1.0")
+        assertEquals(samples.size, built.samples.size)
+        assertTrue(midTrip.boarding.scheduledTime < midTrip.alighting.scheduledTime)
+        assertEquals(emptyList<String>(), Fixtures.schemaErrors(encode(built)))
     }
 
     @Test

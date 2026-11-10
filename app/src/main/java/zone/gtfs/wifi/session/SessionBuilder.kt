@@ -38,7 +38,7 @@ fun buildSession(
         schemaVersion = 1,
         sessionId = session.id,
         appVersion = appVersion,
-        kind = session.kind,
+        kind = if (trip != null) "trip" else "station",
         startedAt = timestamp(startedAt),
         endedAt = timestamp(maxOf(startedAt, endedAt)),
         samples = kept.map { it.toJson() },

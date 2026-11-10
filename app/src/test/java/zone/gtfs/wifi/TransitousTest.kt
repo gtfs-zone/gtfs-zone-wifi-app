@@ -5,12 +5,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import zone.gtfs.wifi.session.LatLon
-import zone.gtfs.wifi.transitous.alightingOptions
-import zone.gtfs.wifi.transitous.boardingIndex
 import zone.gtfs.wifi.transitous.buildTrip
 import zone.gtfs.wifi.transitous.dedupeStops
 import zone.gtfs.wifi.transitous.gtfsIds
 import zone.gtfs.wifi.transitous.gtfsStopId
+import zone.gtfs.wifi.transitous.stopsAhead
 
 class TransitousTest {
     @Test
@@ -34,28 +33,29 @@ class TransitousTest {
     }
 
     @Test
-    fun boardsAtTheDepartureStop() {
-        val dep = Fixtures.stopTimes.first()
-        val leg = Fixtures.leg
-        val i = boardingIndex(leg, dep)
-        assertEquals(dep.place.stopId, leg.stops[i].stopId)
-        val options = alightingOptions(leg, dep)
-        assertEquals(leg.stops.size - i - 1, options.size)
-        assertEquals(leg.to.stopId, options.last().stopId)
-    }
-
-    @Test
     fun buildsATrip() {
-        val dep = Fixtures.stopTimes.first()
-        val alight = alightingOptions(Fixtures.leg, dep)[2]
-        val trip = buildTrip(dep, alight, " 7 ", "")
+        val leg = Fixtures.leg
+        val trip = buildTrip(leg, leg.stops[3], leg.stops[6], " 7 ", "")
         assertEquals("S7", trip.routeName)
         assertEquals("de-VBB", trip.gtfs.feed)
-        assertEquals(dep.place.stopId, trip.boarding.transitousStopId)
-        assertEquals(alight.stopId, trip.alighting.transitousStopId)
+        assertEquals("310740425", trip.gtfs.tripId)
+        assertEquals("de-VBB_10162_109", trip.transitousRouteId)
+        assertEquals("S Potsdam Hauptbahnhof", trip.headsign)
+        assertEquals(leg.stops[3].stopId, trip.boarding.transitousStopId)
+        assertEquals(leg.stops[6].stopId, trip.alighting.transitousStopId)
         assertEquals("7", trip.carNumber)
         assertNull(trip.travelClass)
         assertTrue(trip.boarding.scheduledTime < trip.alighting.scheduledTime)
+    }
+
+    @Test
+    fun stopsAheadStartAfterTheRider() {
+        val leg = Fixtures.leg
+        val at = LatLon(leg.stops[4].lat, leg.stops[4].lon)
+        val ahead = stopsAhead(leg, at)
+        assertEquals(leg.stops[5].stopId, ahead.first().stopId)
+        assertEquals(leg.to.stopId, ahead.last().stopId)
+        assertEquals(leg.stops.size - 1, stopsAhead(leg, null).size)
     }
 
     @Test

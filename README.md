@@ -3,9 +3,9 @@
 Android app that records the wifi, cell coverage and seat amenities a rider
 actually gets on a transit trip, for [wifi.gtfs.zone](https://github.com/gtfs-zone/gtfs-zone-wifi-pipeline/blob/main/docs/overview.md).
 
-- Pick the trip you are on from nearby departures
-  ([Transitous](https://transitous.org))
-- While the trip is active, log location, wifi and cell info, and run light
+- Press Start and ride; pick the vehicle you are on from the ones around
+  you ([Transitous](https://transitous.org)), now or after the ride
+- While a session is active, log location, wifi and cell info, and run light
   network tests (reachability, captive portal, latency, small timed fetch)
 - Report outlets, wifi status and captive portal details; rate station wifi
   with a checklist
@@ -41,10 +41,20 @@ The release build uses `https://ingest.wifi.gtfs.zone` and
 
 ## How it records
 
-- Trip: pick a nearby stop (Transitous `/api/v6/map/stops`), a departure
-  (`/api/v6/stoptimes`) and where you get off (`/api/v6/trip`), plus an
-  optional car number and class.
-- Station: pick a nearby stop and fill in the wifi checklist.
+- Start begins recording at once. "What are you on?" then offers, refreshed
+  every 30 s:
+  - vehicles near you from Transitous `/api/v6/map/trips`, ranked by
+    distance to their line and to where they should be by their times,
+    dropping those heading the other way
+  - departures in the next 30 min from a stop within 150 m
+    (`/api/v6/stoptimes`)
+  - "at a station": pick a nearby stop (`/api/v6/map/stops`) and fill in
+    the wifi checklist
+  - "decide later": after End, candidates come from the recorded trace, and
+    Submit waits for an answer
+- After a vehicle pick, the trip comes from `/api/v6/trip`, with an optional
+  "where are you getting off?" (default "not sure"). Car number and class
+  are optional, on the session screen.
 - While a session is active, a location foreground service takes a sample
   every 10 s (location, connected wifi, serving cell) and a network test
   every 60 s over the connected wifi, else over cell:
@@ -58,6 +68,10 @@ The release build uses `https://ingest.wifi.gtfs.zone` and
 - Submitting a session trims it and builds the session JSON
   (`schemas/session.v1.json` from gtfs-zone-wifi-ingest, pinned in
   `app/src/test/resources/schemas/`); the untrimmed rows are then deleted.
+- Boarding and alighting are the trip stops that bracket the recorded part:
+  the last stop before the first sample on the trip line (or one within
+  300 m ahead), and the alighting pick, else the first stop after the last
+  sample. With no sample on the line nothing is queued.
 - Trip trim: from the first sample within 300 m of the boarding stop to the
   last within 300 m of the alighting stop, keeping only samples within
   300 m of the trip line between them. Station trim: samples within 300 m

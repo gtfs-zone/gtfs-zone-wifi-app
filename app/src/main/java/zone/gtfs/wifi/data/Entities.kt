@@ -24,14 +24,21 @@ enum class SessionState {
 @Entity(tableName = "sessions")
 data class SessionEntity(
     @PrimaryKey val id: String,
-    val kind: String,
+    /** `trip` or `station`; null until the rider says what they are on. */
+    val kind: String?,
     val state: SessionState,
     val startedAt: Long,
     val endedAt: Long?,
-    /** Short label for lists: route and stops, or the station name. */
+    /** Short label for lists: route and headsign, or the station name; empty until identified. */
     val title: String,
-    /** session.v1 `trip` as JSON, for trip sessions. */
+    /** session.v1 `trip` as JSON, written at submit. */
     val tripJson: String?,
+    /** The picked vehicle's Transitous [zone.gtfs.wifi.transitous.Leg] as JSON. */
+    val legJson: String?,
+    /** The rider's alighting pick, a Transitous stop id; null when not sure. */
+    val alightingStopId: String?,
+    val carNumber: String?,
+    val travelClass: String?,
     /** session.v1 `station` as JSON, for station sessions. */
     val stationJson: String?,
     /** Encoded polyline of the whole trip, from Transitous `legGeometry`. */
